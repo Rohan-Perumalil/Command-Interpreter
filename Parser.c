@@ -116,3 +116,81 @@ static PrintBase parse_base(Parser *parser) {
     lexer_next_token(parser->lexer);
     return base;
 }
+/**
+ * parse_string_literal - Parse a quoted string
+ * 
+ * @parser: Parser context
+ * @return: Allocated string (caller must free) or NULL on error
+ * 
+ * Used for the put command
+ */
+static char* parse_string_literal(Parser *parser) {
+    Token tok = lexer_current_token(parser->lexer);
+    
+    if (tok.type != TOKEN_STRING) {
+        parser->had_error = true;
+        return NULL;
+    }
+    
+    // Allocate and copy string
+    char *str = strdup(tok.text);
+    if (!str) {
+        parser->had_error = true;
+        return NULL;
+    }
+    
+    lexer_next_token(parser->lexer);
+    return str;
+}
+
+/**
+ * parse_mov - Parse: mov <var> <num>
+ */
+static Command* parse_mov(Parser *parser, Command *cmd) {
+    lexer_next_token(parser->lexer);  // Consume "mov"
+    
+    cmd->type = CMD_MOV;
+    
+    // Parse destination register
+    cmd->operands[0] = parse_variable_operand(parser);
+    if (parser->had_error) goto error;
+    
+    // Parse immediate value
+    cmd->immediate = parse_imm(parser);
+    if (parser->had_error) goto error;
+    
+    return cmd;
+    
+error:
+    free(cmd);
+    return NULL;
+}
+
+/**
+ * parse_add - Parse: add <var0> <var1> <var2|num>
+ */
+static Command* parse_add(Parser *parser, Command *cmd) {
+    lexer_next_token(parser->lexer);  // Consume "add"
+    
+    cmd->type = CMD_ADD;
+    
+    // Destination register
+    cmd->operands[0] = parse_variable_operand(parser);
+    if (parser->had_error) goto error;
+    
+    // First source register
+    cmd->operands[1] = parse_variable_operand(parser);
+    if (parser->had_error) goto error;
+    
+    // Second source: register or immediate
+    bool is_reg = parse_var_or_imm(parser, &cmd->operands[2], &cmd->immediate);
+    if (parser->had_error) goto error;
+    
+    cmd->uses_immediate = !is_reg;
+    
+    return cmd;
+    
+error:
+    free(cmd);
+    return NULL;
+}
